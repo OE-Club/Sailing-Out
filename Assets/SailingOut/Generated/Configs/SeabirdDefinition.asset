@@ -20,7 +20,7 @@ MonoBehaviour:
   - {fileID: 6652514288971752711, guid: 8905d69a797a8234f83b4d1872e81afc, type: 3}
   weight: 1
   minimumDistance: 0.25
-  clearanceRadius: 1.4177446
+  clearanceRadius: 1.9177446
   collisionBoundaryPadding: 0.125
   colliderKind: 0
   blocksPath: 0

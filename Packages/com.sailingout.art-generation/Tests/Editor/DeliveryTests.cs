@@ -62,9 +62,21 @@ namespace SailingOut.Tests
                     identity.Definition.Category == SpawnCategory.Lightning)
                     Assert.IsTrue(collider != null && collider.isTrigger && identity.Definition.Collectible);
                 else Assert.IsNull(collider);
-                Sprite sprite = prefab.GetComponent<SpriteRenderer>().sprite;
+                Sprite sprite = prefab.GetComponentInChildren<SpriteRenderer>().sprite;
                 Assert.That(identity.Definition.ClearanceRadius,
                     Is.GreaterThanOrEqualTo(sprite.bounds.extents.magnitude));
+                if (identity.Definition.Category == SpawnCategory.Seabird)
+                {
+                    SeabirdFlight flight = prefab.GetComponent<SeabirdFlight>();
+                    Assert.IsNotNull(flight, prefab.name);
+                    Assert.IsNotNull(flight.Visual, prefab.name);
+                    Assert.IsTrue(prefab.GetComponent<Animator>().runtimeAnimatorController.animationClips
+                        .SelectMany(AnimationUtility.GetObjectReferenceCurveBindings)
+                        .Any(binding => binding.path == "Visual" && binding.propertyName == "m_Sprite"),
+                        "The wing animation must target the moving visual child.");
+                    Assert.That(identity.Definition.ClearanceRadius,
+                        Is.GreaterThanOrEqualTo(sprite.bounds.extents.magnitude + 0.5f));
+                }
             }
             foreach (string path in Directory.GetFiles(Root + "Art/Sprites", "*.png"))
             {
@@ -148,9 +160,23 @@ namespace SailingOut.Tests
             Assert.That(manager.ActiveObjectCount,Is.GreaterThan(0));
             var bird = Object.FindObjectsByType<SpawnableIdentity>()
                 .First(x => x.Definition.Category == SpawnCategory.Seabird);
+            var flight = bird.GetComponent<SeabirdFlight>();
+            Assert.IsNotNull(flight);
+            Vector3 anchor = bird.transform.position;
+            Vector3 visualStart = flight.Visual.localPosition;
+            bool moved = false;
+            float deadline = Time.realtimeSinceStartup + 1f;
+            while (!moved && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+                moved = Vector3.Distance(visualStart, flight.Visual.localPosition) > 0.05f;
+            }
+            Assert.AreEqual(anchor, bird.transform.position, "The spawn anchor must stay fixed.");
+            Assert.IsTrue(moved, "The seabird visual must move while its spawn anchor stays fixed.");
             var animator = bird.GetComponent<Animator>();
             animator.Update(0.25f);
             manager.ClearAndReturnToPool();
+            Assert.AreEqual(Vector3.zero, flight.Visual.localPosition, "Pooling must reset the visual offset.");
             manager.Initialize(314159);
             foreach (var animation in Object.FindObjectsByType<PooledAnimatorReset>())
                 Assert.That(animation.GetComponent<Animator>().GetCurrentAnimatorStateInfo(0).normalizedTime,

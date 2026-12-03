@@ -298,18 +298,28 @@ namespace SailingOut.Editor
             {
                 string baseName = $"{variant.Category}_{variant.Variant:00}";
                 GameObject root = new GameObject(baseName);
-                SpriteRenderer renderer = root.AddComponent<SpriteRenderer>();
+                bool isSeabird = variant.Category == SpawnCategory.Seabird;
+                GameObject visual = root;
+                if (isSeabird)
+                {
+                    visual = new GameObject("Visual");
+                    visual.transform.SetParent(root.transform, false);
+                    root.AddComponent<SeabirdFlight>().Visual = visual.transform;
+                }
+                SpriteRenderer renderer = visual.AddComponent<SpriteRenderer>();
                 renderer.sprite = variant.Frames[0];
-                renderer.sortingOrder = variant.Category == SpawnCategory.Seabird ? 5 : 1;
+                renderer.sortingOrder = isSeabird ? 5 : 1;
                 // Built-in layers survive importing into a clean project without TagManager edits.
                 root.layer = variant.Category == SpawnCategory.Decoration || variant.Category == SpawnCategory.Buoy ||
                     variant.Category == SpawnCategory.Seabird ? LayerMask.NameToLayer("Ignore Raycast") : 0;
+                visual.layer = root.layer;
                 AddCollider(root, variant.Category, variant.Frames[0]);
 
                 if (variant.Frames.Count > 1)
                 {
                     AnimationClip clip = CreateAnimationClip(variant.Frames,
-                        $"{animationFolder}/{baseName}.anim", variant.Category == SpawnCategory.Seabird ? 8f : 4f);
+                        $"{animationFolder}/{baseName}.anim", isSeabird ? 8f : 4f,
+                        isSeabird ? "Visual" : string.Empty);
                     string controllerPath = $"{animationFolder}/{baseName}.controller";
                     AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(controllerPath);
                     if (controller == null)
@@ -358,7 +368,9 @@ namespace SailingOut.Editor
                 serialized.FindProperty("minimumDistance").floatValue = pair.Key == SpawnCategory.Reef ? 0.5f : 0.25f;
                 float radius = 0f;
                 foreach (GameObject prefab in pair.Value)
-                    radius = Mathf.Max(radius, prefab.GetComponent<SpriteRenderer>().sprite.bounds.extents.magnitude);
+                    radius = Mathf.Max(radius, prefab.GetComponentInChildren<SpriteRenderer>().sprite.bounds.extents.magnitude);
+                if (pair.Key == SpawnCategory.Seabird)
+                    radius += 0.5f;
                 serialized.FindProperty("clearanceRadius").floatValue = radius;
                 serialized.FindProperty("collisionBoundaryPadding").floatValue = 0.125f;
                 serialized.FindProperty("colliderKind").enumValueIndex = (int)ColliderKind(pair.Key);
@@ -390,7 +402,8 @@ namespace SailingOut.Editor
                 category == SpawnCategory.Buoy;
         }
 
-        private static AnimationClip CreateAnimationClip(IReadOnlyList<Sprite> frames, string path, float fps)
+        private static AnimationClip CreateAnimationClip(IReadOnlyList<Sprite> frames, string path, float fps,
+            string rendererPath)
         {
             AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
             bool isNew = clip == null;
@@ -401,13 +414,19 @@ namespace SailingOut.Editor
             EditorCurveBinding binding = new EditorCurveBinding
             {
                 type = typeof(SpriteRenderer),
-                path = string.Empty,
+                path = rendererPath,
                 propertyName = "m_Sprite"
             };
             ObjectReferenceKeyframe[] keys = new ObjectReferenceKeyframe[frames.Count + 1];
             for (int i = 0; i < frames.Count; i++)
                 keys[i] = new ObjectReferenceKeyframe { time = i / fps, value = frames[i] };
             keys[frames.Count] = new ObjectReferenceKeyframe { time = frames.Count / fps, value = frames[0] };
+            if (rendererPath != string.Empty)
+            {
+                EditorCurveBinding oldBinding = binding;
+                oldBinding.path = string.Empty;
+                AnimationUtility.SetObjectReferenceCurve(clip, oldBinding, null);
+            }
             AnimationUtility.SetObjectReferenceCurve(clip, binding, keys);
             AnimationClipSettings settings = AnimationUtility.GetAnimationClipSettings(clip);
             settings.loopTime = true;
